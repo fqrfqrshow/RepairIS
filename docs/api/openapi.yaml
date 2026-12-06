@@ -2,302 +2,14 @@ openapi: 3.0.3
 info:
   title: RepairIS API
   version: 1.0.0
-  description: API информационной системы ремонтного предприятия (заявки, станки, осмотры, сметы).
+  description: >-
+    API информационной системы ремонтного предприятия (заявки, станки,
+    осмотры, сметы, справочники). Аутентификация — JWT-токен, получаемый
+    методом POST /auth/login. Ошибки возвращаются в формате problem+json
+    (RFC 7807).
 servers:
-  - url: http://localhost:5000/api/v1
-    description: Локальный сервер
-  - url: http://localhost:4010/api/v1
-    description: Mock-сервер Prism
-
-paths:
-  /auth/login:
-    post:
-      summary: Вход в систему
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                login: { type: string }
-                password: { type: string }
-              required: [login, password]
-      responses:
-        '200':
-          description: JWT выдан
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token: { type: string }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-        '500': { $ref: '#/components/responses/InternalError' }
-
-  /requests:
-    get:
-      summary: Список заявок (фильтрация, пагинация)
-      parameters:
-        - name: status
-          in: query
-          schema: { type: string, enum: [pending, in_progress, assigned, completed, paid, closed] }
-        - name: masterId
-          in: query
-          schema: { type: integer }
-        - name: dateFrom
-          in: query
-          schema: { type: string, format: date }
-        - name: dateTo
-          in: query
-          schema: { type: string, format: date }
-        - name: page
-          in: query
-          schema: { type: integer, default: 1, minimum: 1 }
-        - name: limit
-          in: query
-          schema: { type: integer, default: 20, maximum: 100 }
-      responses:
-        '200':
-          description: Список заявок
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/Request' }
-                  total: { type: integer }
-                  page: { type: integer }
-                  limit: { type: integer }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '500': { $ref: '#/components/responses/InternalError' }
-    post:
-      summary: Создать заявку на ремонт
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/RequestCreate' }
-      responses:
-        '201':
-          description: Заявка создана
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Request' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-        '500': { $ref: '#/components/responses/InternalError' }
-
-  /requests/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      summary: Заявка по ID
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Заявка
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Request' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      summary: Частичное изменение заявки (статус, мастер)
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/RequestUpdate' }
-      responses:
-        '200':
-          description: Обновлено
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Request' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-    delete:
-      summary: Удалить заявку
-      security: [{ bearerAuth: [] }]
-      responses:
-        '204': { description: Удалено }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /requests/{id}/estimate:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      summary: Смета по заявке
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Смета
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Estimate' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /requests/{id}/inspections:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      summary: Осмотры по заявке
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Список осмотров
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Inspection' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /machines:
-    get:
-      summary: Список станков
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Список станков
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Machine' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-    post:
-      summary: Добавить станок
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MachineCreate' }
-      responses:
-        '201':
-          description: Создан
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Machine' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-
-  /machines/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      summary: Станок по ID
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Станок
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Machine' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      summary: Изменить станок
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MachineCreate' }
-      responses:
-        '200':
-          description: Обновлено
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Machine' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-    delete:
-      summary: Удалить станок
-      security: [{ bearerAuth: [] }]
-      responses:
-        '204': { description: Удалено }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /users:
-    get:
-      summary: Список пользователей (только менеджер)
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Список
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/User' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  /inspections:
-    post:
-      summary: Зафиксировать осмотр (мастер)
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/InspectionCreate' }
-      responses:
-        '201':
-          description: Создан
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Inspection' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-
-  /estimates:
-    post:
-      summary: Создать смету (менеджер)
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/EstimateCreate' }
-      responses:
-        '201':
-          description: Создана
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Estimate' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/ValidationError' }
+  - url: https://localhost:7029/api/v1
+    description: Локальный сервер разработки
 
 components:
   securitySchemes:
@@ -311,35 +23,49 @@ components:
       type: object
       properties:
         id: { type: integer }
-        createdAt: { type: string, format: date-time }
+        machineId: { type: integer }
+        clientId: { type: integer }
+        masterId: { type: integer, nullable: true }
         status:
           type: string
-          enum: [pending, in_progress, assigned, completed, paid, closed]
+          enum: [pending, assigned, machine_accepted, in_progress, completed]
+        description: { type: string }
+        contactPhone: { type: string }
+        contactEmail: { type: string }
         inspectionMethod:
           type: string
           enum: [visit, self]
-        description: { type: string }
-        clientId: { type: integer }
-        masterId: { type: integer, nullable: true }
-        machineId: { type: integer }
-      required: [id, createdAt, status, description, clientId, machineId]
+        priority: { type: integer }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+      required: [id, machineId, clientId, status, description, createdAt]
 
     RequestCreate:
       type: object
       properties:
-        description: { type: string, minLength: 10 }
-        inspectionMethod: { type: string, enum: [visit, self] }
         machineId: { type: integer }
-        priority: { type: integer, minimum: 0, maximum: 3 }
-      required: [description, inspectionMethod, machineId, priority]
+        description: { type: string, minLength: 10 }
+        inspectionMethod:
+          type: string
+          enum: [visit, self]
+        priority: { type: integer, minimum: 1, maximum: 5 }
+        contactPhone: { type: string }
+        contactEmail: { type: string }
+      required: [machineId, description]
 
-    RequestUpdate:
+    StatusUpdate:
       type: object
       properties:
         status:
           type: string
-          enum: [pending, in_progress, assigned, completed, paid, closed]
+          enum: [pending, assigned, machine_accepted, in_progress, completed]
+      required: [status]
+
+    Assign:
+      type: object
+      properties:
         masterId: { type: integer }
+      required: [masterId]
 
     Machine:
       type: object
@@ -348,9 +74,9 @@ components:
         model: { type: string }
         serialNumber: { type: string }
         manufacturer: { type: string, nullable: true }
-        warrantyUntil: { type: string, format: date, nullable: true }
-        ownerId: { type: integer }
-      required: [id, model, serialNumber, ownerId]
+        ownerId: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+      required: [id, model, serialNumber]
 
     MachineCreate:
       type: object
@@ -358,31 +84,66 @@ components:
         model: { type: string, minLength: 1 }
         serialNumber: { type: string, minLength: 1 }
         manufacturer: { type: string }
-        warrantyUntil: { type: string, format: date }
-        ownerId: { type: integer }
-      required: [model, serialNumber, ownerId]
+      required: [model, serialNumber]
+
+    Master:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string }
+      required: [id, name]
+
+    MasterCreate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        login: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1 }
+        phone: { type: string }
+        email: { type: string }
+      required: [name, login, password]
+
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        login: { type: string }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        role:
+          type: string
+          enum: [Client, Manager, Master]
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+      required: [id, login, name, role]
 
     Inspection:
       type: object
       properties:
         id: { type: integer }
         requestId: { type: integer }
+        masterId: { type: integer }
         description: { type: string }
-        partsNeeded: { type: string, nullable: true }
+        workRequired: { type: string }
+        partsNeeded: { type: string }
         laborHours: { type: number, minimum: 0 }
         estimatedCost: { type: number, minimum: 0 }
         inspectionDate: { type: string, format: date-time }
-      required: [id, requestId, description, laborHours, estimatedCost, inspectionDate]
+      required: [id, requestId, description, inspectionDate]
 
     InspectionCreate:
       type: object
       properties:
         requestId: { type: integer }
         description: { type: string, minLength: 1 }
+        workRequired: { type: string }
         partsNeeded: { type: string }
         laborHours: { type: number, minimum: 0 }
         estimatedCost: { type: number, minimum: 0 }
-      required: [requestId, description, laborHours, estimatedCost]
+      required: [requestId, description]
 
     Estimate:
       type: object
@@ -393,10 +154,9 @@ components:
         partsCost: { type: number, minimum: 0 }
         logisticsCost: { type: number, minimum: 0 }
         extraCost: { type: number, minimum: 0 }
-        totalCost: { type: number, minimum: 0 }
         isConfirmed: { type: boolean }
         createdAt: { type: string, format: date-time }
-      required: [id, requestId, totalCost, isConfirmed, createdAt]
+      required: [id, requestId, isConfirmed, createdAt]
 
     EstimateCreate:
       type: object
@@ -406,21 +166,31 @@ components:
         partsCost: { type: number, minimum: 0 }
         logisticsCost: { type: number, minimum: 0 }
         extraCost: { type: number, minimum: 0 }
-        totalCost: { type: number, minimum: 0 }
-      required: [requestId, workCost, partsCost, totalCost]
+      required: [requestId, workCost, partsCost]
 
-    User:
+    Login:
       type: object
       properties:
-        id: { type: integer }
         login: { type: string }
+        password: { type: string }
+      required: [login, password]
+
+    Register:
+      type: object
+      properties:
+        login: { type: string, minLength: 3 }
+        password: { type: string, minLength: 6 }
         name: { type: string }
-        role:
-          type: string
-          enum: [Client, Manager, Master]
-        email: { type: string, format: email, nullable: true }
-        phone: { type: string, nullable: true }
-      required: [id, login, name, role]
+        email: { type: string }
+        phone: { type: string }
+      required: [login, password, name]
+
+    AuthResponse:
+      type: object
+      properties:
+        token: { type: string }
+        expiresIn: { type: integer }
+        role: { type: string }
 
     Error:
       type: object
@@ -468,3 +238,412 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Error' }
+
+paths:
+  /auth/login:
+    post:
+      summary: Вход в систему
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Login' }
+      responses:
+        '200':
+          description: JWT выдан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /auth/register:
+    post:
+      summary: Регистрация нового заказчика
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Register' }
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /machines:
+    get:
+      summary: Справочник станков (Cache-Control: 24 часа)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Список станков
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Machine' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Добавить станок (менеджер)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineCreate' }
+      responses:
+        '201':
+          description: Станок создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Machine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /machines/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      summary: Станок по ID
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Станок
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Machine' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /masters:
+    get:
+      summary: Список активных мастеров (Cache-Control: 24 часа)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Список мастеров
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Master' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Добавить мастера (менеджер)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MasterCreate' }
+      responses:
+        '201':
+          description: Мастер создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Master' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /masters/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    delete:
+      summary: Мягкое удаление мастера (менеджер): деактивация IsActive = false
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Мастер деактивирован }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users:
+    get:
+      summary: Список пользователей (только менеджер)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Список пользователей
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /requests/my:
+    get:
+      summary: Заявки текущего заказчика
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Список заявок заказчика
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /requests/assigned:
+    get:
+      summary: Заявки, назначенные текущему мастеру
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Список заявок мастера
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /requests:
+    get:
+      summary: Список заявок с фильтрацией по статусу, мастеру и диапазону дат (менеджер)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, assigned, machine_accepted, in_progress, completed] }
+        - name: masterId
+          in: query
+          schema: { type: integer }
+        - name: dateFrom
+          in: query
+          schema: { type: string, format: date }
+        - name: dateTo
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Список заявок
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Создать заявку на ремонт (заказчик)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestCreate' }
+      responses:
+        '201':
+          description: Заявка создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /requests/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      summary: Заявка по ID (с проверкой прав доступа)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Заявка
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Удалить заявку (менеджер или владелец в статусе pending)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Удалено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /requests/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    put:
+      summary: Изменение статуса заявки (менеджер или назначенный мастер)
+      description: >-
+        Сервер валидирует переходы статусов по жизненному циклу:
+        pending → assigned → machine_accepted → in_progress → completed.
+        Недопустимый переход отклоняется с кодом 409 Conflict.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusUpdate' }
+      responses:
+        '200':
+          description: Статус изменён
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /requests/{id}/assign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    put:
+      summary: Назначение мастера на заявку (менеджер)
+      description: При назначении статус заявки pending автоматически меняется на assigned.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assign' }
+      responses:
+        '200':
+          description: Мастер назначен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /inspections:
+    post:
+      summary: Зафиксировать осмотр (мастер)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InspectionCreate' }
+      responses:
+        '201':
+          description: Осмотр сохранён
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inspection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /estimates:
+    post:
+      summary: Создать смету (менеджер)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateCreate' }
+      responses:
+        '201':
+          description: Смета создана
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /estimates/request/{requestId}:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      summary: Смета по заявке (заказчик, менеджер, назначенный мастер)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Смета
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /estimates/{id}/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    put:
+      summary: Подтверждение сметы заказчиком
+      description: >-
+        Флаг isConfirmed устанавливается в true, статус заявки меняется
+        на assigned. Повторное подтверждение отклоняется с кодом 409.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Смета подтверждена
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /estimates/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    put:
+      summary: Отклонение сметы заказчиком
+      description: Статус заявки возвращается в pending для переработки сметы.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Смета отклонена
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
