@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>RepairIS — интерактивный прототип</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #f2f4f7; color: #1c2330; }
+  header { background: #1f3a5f; color: #fff; padding: 10px 20px; display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .spacer { flex: 1; }
+  header button { background: #3d5a80; color: #fff; border: 0; padding: 8px 14px; border-radius: 4px; cursor: pointer; }
+  main { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+  section.screen { display: none; background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  section.screen.active { display: block; }
+  h2 { margin-top: 0; font-size: 20px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { border: 1px solid #d5dbe3; padding: 8px; text-align: left; font-size: 14px; }
+  th { background: #eef1f5; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover { background: #f5f8fc; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 13px; border: 1px solid; }
+  .st-wait  { background: #fdf3d7; border-color: #d9a600; color: #7a5b00; }
+  .st-assigned { background: #e3edfb; border-color: #2f6fbd; color: #1d4c86; }
+  .st-accepted { background: #e9f6e9; border-color: #3f8f43; color: #256a29; }
+  .st-work  { background: #fde8e2; border-color: #c96a4b; color: #8c3a20; }
+  .st-done  { background: #e6e6e6; border-color: #888; color: #444; }
+  form .field { margin-bottom: 12px; }
+  label { display: block; font-size: 14px; margin-bottom: 4px; }
+  input[type=text], input[type=password], input[type=number], input[type=date], select, textarea {
+    width: 100%; max-width: 420px; padding: 8px; border: 1px solid #b9c2ce; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
+  textarea { min-height: 80px; }
+  button.action { background: #1f6feb; color: #fff; border: 0; padding: 10px 18px; border-radius: 4px; cursor: pointer; font-size: 14px; }
+  button.action:disabled { background: #9db6d8; cursor: not-allowed; }
+  button.secondary { background: #e7ecf2; color: #1c2330; border: 1px solid #b9c2ce; }
+  .btn-row { margin-top: 14px; display: flex; gap: 10px; }
+  .error { color: #b3261e; font-size: 13px; margin-top: 4px; display: none; }
+  .error.visible { display: block; }
+  .banner { margin-top: 12px; padding: 10px; border-radius: 4px; display: none; font-size: 14px; }
+  .banner.ok { background: #e6f4ea; color: #1e5c2f; border: 1px solid #3f8f43; display: block; }
+  .banner.warn { background: #fdecec; color: #8c1d18; border: 1px solid #c96a4b; display: block; }
+  .filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-top: 10px; }
+  .filters div { margin: 0; }
+  .back { margin-bottom: 12px; }
+  .muted { color: #667; font-size: 13px; }
+  .block { border: 1px solid #d5dbe3; border-radius: 6px; padding: 12px; margin-top: 14px; }
+  .kv { font-size: 14px; margin: 3px 0; }
+  .kv b { display: inline-block; min-width: 150px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RepairIS — ремонт станков</h1>
+  <span class="muted" id="roleBadge"></span>
+  <span class="spacer"></span>
+  <button id="logoutBtn" onclick="logout()">Выйти</button>
+</header>
+<main>
+
+  <!-- S01. Вход -->
+  <section id="screen-login" class="screen active">
+    <h2>Вход в систему</h2>
+    <div class="field">
+      <label for="login">Логин</label>
+      <input type="text" id="login" value="client">
+    </div>
+    <div class="field">
+      <label for="password">Пароль</label>
+      <input type="password" id="password" value="0000">
+    </div>
+    <div class="field">
+      <label for="role">Роль (демо-переключатель, в реализации берётся из JWT)</label>
+      <select id="role">
+        <option value="Client">Заказчик</option>
+        <option value="Manager">Менеджер</option>
+        <option value="Master">Мастер</option>
+      </select>
+    </div>
+    <div class="error" id="loginError">Неверный логин или пароль.</div>
+    <button class="action" onclick="doLogin()">Войти</button>
+    <p class="muted">Демо-доступ: логин любой, пароль 0000. Роль выбирается для демонстрации экранов.</p>
+  </section>
+
+  <!-- S02/S06/S11 по ролям: список заявок -->
+  <section id="screen-list" class="screen">
+    <h2 id="listTitle">Мои заявки</h2>
+    <div class="filters">
+      <div>
+        <label for="fStatus">Статус</label>
+        <select id="fStatus">
+          <option value="">Все</option>
+          <option>Ожидает обработки</option>
+          <option>Назначен мастер</option>
+          <option>Станок принят</option>
+          <option>В работе</option>
+          <option>Завершено</option>
+        </select>
+      </div>
+      <div id="fMasterWrap" style="display:none">
+        <label for="fMaster">Мастер</label>
+        <select id="fMaster"><option value="">Все</option></select>
+      </div>
+      <div id="fDateWrap" style="display:none">
+        <label>Период</label>
+        <input type="date" id="fFrom"> — <input type="date" id="fTo">
+      </div>
+      <button class="action secondary" onclick="renderList()">Применить фильтр</button>
+      <button class="action" id="createBtn" onclick="show('screen-request-form')">Создать заявку</button>
+    </div>
+    <table>
+      <thead><tr><th>№</th><th>Станок</th><th>Заказчик</th><th>Мастер</th><th>Дата</th><th>Статус</th></tr></thead>
+      <tbody id="listBody"></tbody>
+    </table>
+    <div class="banner" id="emptyList">У вас нет заявок.</div>
+  </section>
+
+  <!-- S03. Создание заявки -->
+  <section id="screen-request-form" class="screen">
+    <div class="back"><button class="action secondary" onclick="backToList()">← Назад</button></div>
+    <h2>Создание заявки</h2>
+    <div class="field">
+      <label for="machine">Станок</label>
+      <select id="machine"></select>
+    </div>
+    <div class="field">
+      <label for="desc">Описание неисправности</label>
+      <textarea id="desc"></textarea>
+      <div class="error" id="errDesc">Поле «Описание» обязательно.</div>
+    </div>
+    <div class="field">
+      <label>Способ осмотра</label>
+      <label style="display:inline"><input type="radio" name="inspMethod" value="visit" checked> Мастер приедет</label>
+      <label style="display:inline"><input type="radio" name="inspMethod" value="self"> Привезу сам</label>
+    </div>
+    <div class="field">
+      <label for="contact">Контактный телефон</label>
+      <input type="text" id="contact" placeholder="+7XXXXXXXXXX">
+      <div class="error" id="errContact">Укажите контактный телефон.</div>
+    </div>
+    <button class="action" onclick="submitRequest()">Отправить заявку</button>
+    <div class="banner" id="reqOk">Заявка создана, статус «Ожидает обработки».</div>
+    <div class="banner warn" id="reqDup">Заявка с такими данными уже существует (409).</div>
+  </section>
+
+  <!-- S04/S05/S07/S09/S10. Карточка заявки -->
+  <section id="screen-request-card" class="screen">
+    <div class="back"><button class="action secondary" onclick="backToList()">← К списку</button></div>
+    <h2 id="cardTitle">Заявка №</h2>
+    <div class="kv"><b>Станок:</b> <span id="cMachine"></span></div>
+    <div class="kv"><b>Заказчик:</b> <span id="cClient"></span></div>
+    <div class="kv"><b>Мастер:</b> <span id="cMaster"></span></div>
+    <div class="kv"><b>Описание:</b> <span id="cDesc"></span></div>
+    <div class="kv"><b>Дата создания:</b> <span id="cDate"></span></div>
+    <div class="kv"><b>Статус:</b> <span id="cStatus" class="status"></span></div>
+
+    <div class="block" id="blockHistory">
+      <b>История изменений</b>
+      <div id="cHistory"></div>
+    </div>
+
+    <!-- S05: смета для клиента -->
+    <div class="block" id="blockEstimateView" style="display:none">
+      <b>Смета</b>
+      <div class="kv"><b>Работы:</b> <span id="eWork"></span></div>
+      <div class="kv"><b>Детали:</b> <span id="eParts"></span></div>
+      <div class="kv"><b>Логистика:</b> <span id="eLog"></span></div>
+      <div class="kv"><b>Доп. расходы:</b> <span id="eExtra"></span></div>
+      <div class="kv"><b>Итого:</b> <span id="eTotal"></span></div>
+      <div class="btn-row">
+        <button class="action" onclick="confirmEstimate(true)">Подтвердить смету</button>
+        <button class="action secondary" onclick="confirmEstimate(false)">Отклонить смету</button>
+      </div>
+      <div class="banner" id="estOk">Решение по смете зафиксировано.</div>
+    </div>
+
+    <!-- S07: назначение мастера -->
+    <div class="block" id="blockAssign" style="display:none">
+      <b>Назначение мастера</b>
+      <div class="field" style="margin-top:8px">
+        <select id="assignMaster"></select>
+      </div>
+      <button class="action" onclick="assignMaster()">Назначить</button>
+    </div>
+
+    <!-- S10: создание сметы -->
+    <div class="block" id="blockEstimateForm" style="display:none">
+      <b>Создание сметы</b>
+      <div class="field"><label>Стоимость работ, ₽</label><input type="number" id="ew" min="0" value="0" oninput="calcTotal()"></div>
+      <div class="field"><label>Стоимость деталей, ₽</label><input type="number" id="ep" min="0" value="0" oninput="calcTotal()"></div>
+      <div class="field"><label>Логистика, ₽</label><input type="number" id="el" min="0" value="0" oninput="calcTotal()"></div>
+      <div class="field"><label>Доп. расходы, ₽</label><input type="number" id="ee" min="0" value="0" oninput="calcTotal()"></div>
+      <div class="kv"><b>Итого (авторасчёт):</b> <span id="eCalc">0</span> ₽</div>
+      <button class="action" onclick="saveEstimate()">Сохранить смету</button>
+      <div class="banner" id="estSaved">Смета сохранена и отправлена заказчику.</div>
+    </div>
+
+    <!-- S08: форма осмотра -->
+    <div class="block" id="blockInspection" style="display:none">
+      <b>Фиксация осмотра</b>
+      <div class="field"><label>Описание неисправности</label><textarea id="iDesc"></textarea>
+        <div class="error" id="errIDesc">Поле «Описание» обязательно.</div></div>
+      <div class="field"><label>Необходимые детали</label><input type="text" id="iParts"></div>
+      <div class="field"><label>Трудоёмкость, часов</label><input type="number" id="iHours" min="0" step="0.5">
+        <div class="error" id="errIHours">Трудоёмкость — число не меньше 0.</div></div>
+      <div class="field"><label>Ориентировочная стоимость, ₽</label><input type="number" id="iCost" min="0"></div>
+      <button class="action" onclick="saveInspection()">Сохранить осмотр</button>
+      <div class="banner" id="inspOk">Осмотр зафиксирован.</div>
+    </div>
+
+    <!-- S09: управление статусом -->
+    <div class="block" id="blockRepair" style="display:none">
+      <b>Управление статусом ремонта</b>
+      <div class="btn-row">
+        <button class="action" id="btnStart" onclick="setStatus('В работе')">Начать ремонт</button>
+        <button class="action" id="btnFinish" onclick="setStatus('Завершено')">Завершить ремонт</button>
+      </div>
+      <div class="banner warn" id="conflict">Недопустимый переход статуса (409): завершить можно только заявку в статусе «В работе».</div>
+    </div>
+  </section>
+
+</main>
+<script>
+/* ===== Демо-данные (в реализации — ответы API из openapi.yaml) ===== */
+const machines = [
+  { id: 1, model: "Станок ЧПУ SL-500", serialNumber: "SN-0042" },
+  { id: 2, model: "Токарный ТВ-320", serialNumber: "SN-0117" }
+];
+const users = [
+  { id: 1, name: "Сидоров П. А.", role: "Client" },
+  { id: 2, name: "Иванова М. С.", role: "Manager" },
+  { id: 3, name: "Петров И. В.", role: "Master" },
+  { id: 4, name: "Козлов Д. А.", role: "Master" }
+];
+let requests = [
+  { id: 1, machineId: 1, clientId: 1, masterId: null, status: "Ожидает обработки",
+    description: "Не запускается шпиндель", createdAt: "2026-12-10", priority: 2,
+    history: [{ old: null, new: "Ожидает обработки", who: "Система", at: "2026-12-10 09:15" }], estimate: null },
+  { id: 2, machineId: 2, clientId: 1, masterId: 3, status: "В работе",
+    description: "Люфт задней бабки", createdAt: "2026-12-08", priority: 1,
+    history: [
+      { old: null, new: "Ожидает обработки", who: "Система", at: "2026-12-08 10:02" },
+      { old: "Ожидает обработки", new: "Назначен мастер", who: "Иванова М. С.", at: "2026-12-08 12:40" },
+      { old: "Назначен мастер", new: "В работе", who: "Петров И. В.", at: "2026-12-09 08:30" }
+    ], estimate: null }
+];
+
+/* ===== Навигация ===== */
+let state = { role: null, requestId: null };
+function show(id) {
+  document.querySelectorAll("section.screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+function logout() {
+  state = { role: null, requestId: null };
+  document.getElementById("roleBadge").textContent = "";
+  show("screen-login");
+}
+function doLogin() {
+  const login = document.getElementById("login").value.trim();
+  const pass = document.getElementById("password").value;
+  if (!login || pass !== "0000") { document.getElementById("loginError").classList.add("visible"); return; }
+  document.getElementById("loginError").classList.remove("visible");
+  state.role = document.getElementById("role").value;
+  document.getElementById("roleBadge").textContent = "Роль: " + state.role;
+  document.getElementById("listTitle").textContent =
+    state.role === "Manager" ? "Все заявки" : state.role === "Master" ? "Мои заявки (назначенные)" : "Мои заявки";
+  document.getElementById("createBtn").style.display = state.role === "Client" ? "" : "none";
+  document.getElementById("fMasterWrap").style.display = state.role === "Manager" ? "" : "none";
+  document.getElementById("fDateWrap").style.display = state.role === "Manager" ? "" : "none";
+  document.getElementById("fMaster").innerHTML = '<option value="">Все</option>' +
+    users.filter(u => u.role === "Master").map(u => `<option>${u.name}</option>`).join("");
+  renderList();
+  show("screen-list");
+}
+function backToList() { renderList(); show("screen-list"); }
+function statusClass(s) {
+  return { "Ожидает обработки": "st-wait", "Назначен мастер": "st-assigned",
+           "Станок принят": "st-accepted", "В работе": "st-work", "Завершено": "st-done" }[s] || "st-wait";
+}
+function visibleRequests() {
+  return requests.filter(r =>
+    state.role === "Client" ? r.clientId === 1 :
+    state.role === "Master" ? r.masterId === 3 : true);
+}
+function renderList() {
+  const st = document.getElementById("fStatus").value;
+  const m = document.getElementById("fMaster").value;
+  const from = document.getElementById("fFrom").value;
+  const to = document.getElementById("fTo").value;
+  let rows = visibleRequests().filter(r =>
+    (!st || r.status === st) &&
+    (!m || (r.masterId && (users.find(u => u.id === r.masterId) || {}).name === m)) &&
+    (!from || r.createdAt >= from) && (!to || r.createdAt <= to));
+  document.getElementById("emptyList").className = rows.length ? "banner" : "banner ok";
+  document.getElementById("listBody").innerHTML = rows.map(r => {
+    const mach = (machines.find(x => x.id === r.machineId) || {}).model || "";
+    const cli = (users.find(u => u.id === r.clientId) || {}).name || "";
+    const mst = r.masterId ? (users.find(u => u.id === r.masterId) || {}).name : "—";
+    return `<tr class="clickable" onclick="openCard(${r.id})">
+      <td>${r.id}</td><td>${mach}</td><td>${cli}</td><td>${mst}</td><td>${r.createdAt}</td>
+      <td><span class="status ${statusClass(r.status)}">${r.status}</span></td></tr>`;
+  }).join("");
+}
+function openCard(id) {
+  state.requestId = id;
+  const r = requests.find(x => x.id === id);
+  document.getElementById("cardTitle").textContent = "Заявка №" + r.id;
+  document.getElementById("cMachine").textContent = (machines.find(x => x.id === r.machineId) || {}).model || "";
+  document.getElementById("cClient").textContent = (users.find(u => u.id === r.clientId) || {}).name || "";
+  document.getElementById("cMaster").textContent = r.masterId ? (users.find(u => u.id === r.masterId) || {}).name : "—";
+  document.getElementById("cDesc").textContent = r.description;
+  document.getElementById("cDate").textContent = r.createdAt;
+  const stEl = document.getElementById("cStatus");
+  stEl.className = "status " + statusClass(r.status); stEl.textContent = r.status;
+  document.getElementById("cHistory").innerHTML =
+    r.history.map(h => `<div class="kv">${h.at}: ${h.old ? h.old + " → " : ""}${h.new} (${h.who})</div>`).join("");
+
+  document.getElementById("blockEstimateView").style.display = "none";
+  document.getElementById("blockAssign").style.display = "none";
+  document.getElementById("blockEstimateForm").style.display = "none";
+  document.getElementById("blockInspection").style.display = "none";
+  document.getElementById("blockRepair").style.display = "none";
+
+  if (state.role === "Client" && r.estimate && !r.estimate.confirmed) {
+    document.getElementById("blockEstimateView").style.display = "";
+    document.getElementById("eWork").textContent = r.estimate.workCost + " ₽";
+    document.getElementById("eParts").textContent = r.estimate.partsCost + " ₽";
+    document.getElementById("eLog").textContent = r.estimate.logisticsCost + " ₽";
+    document.getElementById("eExtra").textContent = r.estimate.extraCost + " ₽";
+    document.getElementById("eTotal").textContent = r.estimate.totalCost + " ₽";
+    document.getElementById("estOk").className = "banner";
+  }
+  if (state.role === "Manager" && r.status === "Ожидает обработки") {
+    document.getElementById("blockAssign").style.display = "";
+    document.getElementById("assignMaster").innerHTML =
+      users.filter(u => u.role === "Master").map(u => `<option value="${u.id}">${u.name}</option>`).join("");
+    document.getElementById("blockEstimateForm").style.display = "";
+    document.getElementById("estSaved").className = "banner";
+  }
+  if (state.role === "Master" && r.masterId === 3) {
+    if (r.status === "Назначен мастер" || r.status === "Станок принят" || r.status === "В работе") {
+      document.getElementById("blockInspection").style.display = "";
+      document.getElementById("inspOk").className = "banner";
+    }
+    document.getElementById("blockRepair").style.display = "";
+    document.getElementById("btnStart").disabled = r.status !== "Назначен мастер" && r.status !== "Станок принят";
+    document.getElementById("btnFinish").disabled = r.status !== "В работе";
+    document.getElementById("conflict").className = "banner warn";
+  }
+  show("screen-request-card");
+}
+
+/* ===== S03. Создание заявки ===== */
+function submitRequest() {
+  const desc = document.getElementById("desc").value.trim();
+  const contact = document.getElementById("contact").value.trim();
+  let ok = true;
+  document.getElementById("errDesc").classList.toggle("visible", !desc); if (!desc) ok = false;
+  document.getElementById("errContact").classList.toggle("visible", !contact); if (!contact) ok = false;
+  if (!ok) return;
+  const method = document.querySelector('input[name="inspMethod"]:checked').value;
+  const exists = requests.find(r => r.machineId == document.getElementById("machine").value && r.description === desc);
+  if (exists) { document.getElementById("reqDup").className = "banner warn"; return; }
+  document.getElementById("reqDup").className = "banner";
+  const id = Math.max(...requests.map(r => r.id), 0) + 1;
+  const now = new Date().toISOString().slice(0, 10);
+  requests.push({ id, machineId: +document.getElementById("machine").value, clientId: 1, masterId: null,
+    status: "Ожидает обработки", description: desc, createdAt: now, priority: 1,
+    history: [{ old: null, new: "Ожидает обработки", who: "Система", at: now + " (демо)" }], estimate: null });
+  document.getElementById("reqOk").className = "banner ok";
+  document.getElementById("desc").value = ""; document.getElementById("contact").value = "";
+  openCard(id);
+}
+
+/* ===== S05. Смета клиента ===== */
+function confirmEstimate(confirmed) {
+  const r = requests.find(x => x.id === state.requestId);
+  r.estimate.confirmed = true;
+  const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+  r.history.push({ old: r.status, new: confirmed ? "Назначен мастер" : "Ожидает обработки",
+    who: "Сидоров П. А.", at: now });
+  r.status = confirmed ? "Назначен мастер" : "Ожидает обработки";
+  document.getElementById("estOk").className = "banner ok";
+  document.getElementById("estOk").textContent = confirmed ? "Смета подтверждена, заявка передана менеджеру." : "Смета отклонена, заявка возвращена на переработку.";
+  document.getElementById("cStatus").textContent = r.status;
+  document.getElementById("cStatus").className = "status " + statusClass(r.status);
+  document.getElementById("cHistory").innerHTML = r.history.map(h => `<div class="kv">${h.at}: ${h.old ? h.old + " → " : ""}${h.new} (${h.who})</div>`).join("");
+}
+
+/* ===== S07. Назначение мастера ===== */
+function assignMaster() {
+  const r = requests.find(x => x.id === state.requestId);
+  r.masterId = +document.getElementById("assignMaster").value;
+  const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+  r.history.push({ old: r.status, new: "Назначен мастер", who: "Иванова М. С.", at: now });
+  r.status = "Назначен мастер";
+  openCard(r.id);
+}
+
+/* ===== S08. Осмотр ===== */
+function saveInspection() {
+  const d = document.getElementById("iDesc").value.trim();
+  const h = parseFloat(document.getElementById("iHours").value);
+  let ok = true;
+  document.getElementById("errIDesc").classList.toggle("visible", !d); if (!d) ok = false;
+  document.getElementById("errIHours").classList.toggle("visible", isNaN(h) || h < 0);
+  if (isNaN(h) || h < 0) ok = false;
+  if (!ok) return;
+  document.getElementById("inspOk").className = "banner ok";
+  document.getElementById("iDesc").value = ""; document.getElementById("iHours").value = "";
+}
+
+/* ===== S10. Смета менеджера ===== */
+function calcTotal() {
+  const s = ["ew", "ep", "el", "ee"].reduce((a, id) => a + (+document.getElementById(id).value || 0), 0);
+  document.getElementById("eCalc").textContent = s;
+}
+function saveEstimate() {
+  const r = requests.find(x => x.id === state.requestId);
+  const w = +document.getElementById("ew").value, p = +document.getElementById("ep").value,
+        l = +document.getElementById("el").value, e = +document.getElementById("ee").value;
+  r.estimate = { workCost: w, partsCost: p, logisticsCost: l, extraCost: e,
+                 totalCost: w + p + l + e, confirmed: false };
+  document.getElementById("estSaved").className = "banner ok";
+}
+
+/* ===== S09. Смена статуса ===== */
+function setStatus(newStatus) {
+  const r = requests.find(x => x.id === state.requestId);
+  const valid = { "В работе": ["Назначен мастер", "Станок принят"], "Завершено": ["В работе"] };
+  if (!(valid[newStatus] || []).includes(r.status)) {
+    document.getElementById("conflict").className = "banner warn"; return;
+  }
+  const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+  r.history.push({ old: r.status, new: newStatus, who: "Петров И. В.", at: now });
+  r.status = newStatus;
+  document.getElementById("conflict").className = "banner";
+  openCard(r.id);
+}
+
+/* ===== Инициализация ===== */
+document.getElementById("machine").innerHTML =
+  machines.map(m => `<option value="${m.id}">${m.model} (${m.serialNumber})</option>`).join("");
+</script>
+</body>
+</html>

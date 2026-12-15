@@ -248,6 +248,38 @@ curl -X POST http://localhost:5000/api/v1/requests \
 #### Список с фильтром
 curl "http://localhost:5000/api/v1/requests?status=pending&page=1&limit=20" \
   -H "Authorization: Bearer $TOKEN"
+## Интерфейс
+
+Способ сборки интерфейса — классическая разработка на Razor Pages поверх
+API; решение зафиксировано в [docs/module7/adr/004_interface_approach.md](docs/module7/adr/004_interface_approach.md).
+
+Перечень экранов и их привязка к операциям API —
+[docs/module7/ui_spec.md](docs/module7/ui_spec.md). Экраны:
+
+- вход в систему;
+- «Мои заявки» (заказчик) и «Все заявки» (менеджер) с фильтрами и пагинацией;
+- создание заявки, карточка заявки, подтверждение сметы (заказчик);
+- назначение мастера, создание сметы, отчёт за период (менеджер);
+- фиксация осмотра, управление статусом ремонта (мастер).
+
+Прототип интерфейса: [docs/module7/prototype/repairis_prototype.html](docs/module7/prototype/repairis_prototype.html),
+протокол проверки с участниками — [docs/module7/prototype/protocol.md](docs/module7/prototype/protocol.md).
+
+Автоматизированные процессы описаны в
+[docs/module7/automation/automation.md](docs/module7/automation/automation.md).
+
+### Адреса сред
+
+| Среда | Адрес |
+|---|---|
+| Mock-сервер API (Prism) | http://localhost:4010 |
+| Документация API (Redoc) | локальный просмотр, порт по инструкции работы №6 |
+| Веб-интерфейс (реализация) | http://localhost:5xxx (уточняется при запуске) |
+
+### Порядок доступа
+
+Учётные данные выдаются преподавателю/команде; тестовые роли —
+Client, Manager, Master (см. раздел API в README).
 
 ---
 ## 👩‍💻 Автор
