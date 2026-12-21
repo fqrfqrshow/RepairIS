@@ -280,6 +280,19 @@ API; решение зафиксировано в [docs/module7/adr/004_interfac
 
 Учётные данные выдаются преподавателю/команде; тестовые роли —
 Client, Manager, Master (см. раздел API в README).
+## Запуск проекта через Docker
+
+1. Установите Docker Desktop и запустите Docker Engine.
+2. Скопируйте .env.example в файл .env и заполните параметры:
+   пароль базы данных (DB_PASSWORD) и секретный ключ JWT (JWT_SECRET).
+3. В корне проекта выполните команду:
+
+   docker compose up -d
+
+   Docker Compose соберёт образ приложения, поднимет PostgreSQL
+   и запустит оба контейнера.
+4. Приложение доступно по адресу: http://localhost:5000/swagger
+5. Остановка: docker compose down — данные базы сохраняются в томе.
 
 ---
 ## 👩‍💻 Автор
