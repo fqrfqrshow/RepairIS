@@ -1,0 +1,28 @@
+name: RepairIS CI
+
+on:
+  push:
+    branches: [ main, feature/module8-docker ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. Checkout (получение кода)
+        uses: actions/checkout@v4
+
+      - name: 2. Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 3. Restore (восстановление пакетов)
+        run: dotnet restore RepairIS.Api/RepairIS.Api.csproj
+
+      - name: 4. Build (сборка)
+        run: dotnet build RepairIS.Api/RepairIS.Api.csproj -c Release --no-restore
+
+      - name: 5. Docker build (сборка образа)
+        run: docker build -t repairis-app:ci .
