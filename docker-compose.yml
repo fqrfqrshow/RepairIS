@@ -1,0 +1,50 @@
+services:
+  app:
+    build: .
+    container_name: repairis-app-1
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      # Строка подключения: ключ Default из appsettings.json.
+      # Два подчёркивания __ — это вложенный ключ ConnectionStrings -> Default.
+      - ConnectionStrings__Default=Host=db;Port=5432;Database=repair_db;Username=repair_user;Password=Diana2024!
+      - ASPNETCORE_ENVIRONMENT=Production
+      # Дополнительные переменные (не критичны для запуска)
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=repair_db
+      - DB_USER=repair_user
+      - DB_PASSWORD=Diana2024!
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - repairis-net
+
+  db:
+    image: postgres:16
+    container_name: repairis-db-1
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: repair_user
+      POSTGRES_PASSWORD: Diana2024!
+      POSTGRES_DB: repair_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repair_user -d repair_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5432:5432"
+    networks:
+      - repairis-net
+
+volumes:
+  pgdata:
+
+networks:
+  repairis-net:
+    driver: bridge

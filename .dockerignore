@@ -1,0 +1,14 @@
+bin/
+obj/
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+docs/
+*.log
+*.user
+.vs/
+.vscode/
+.idea/
+README.md
